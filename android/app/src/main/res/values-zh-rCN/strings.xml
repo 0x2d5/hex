@@ -453,4 +453,9 @@
     <string name="quick_hint">请说话，然后点按“完成听写”</string>
     <string name="quick_copied">已复制。请粘贴到你刚才输入的位置。</string>
     <string name="quick_close">关闭</string>
+    <string name="settings_my_languages">我的语言</string>
+    <string name="settings_my_languages_detail">自动（手机语言及最近使用的语言）</string>
+    <string name="settings_my_languages_page_detail">选择用地球键快速切换以及在自动模式下识别的语言。留空则跟随手机语言和最近使用的语言。</string>
+    <string name="language_key">语言切换键</string>
+    <string name="language_key_detail">将表情键替换为地球键：点按快速切换语言，长按打开完整语言列表。表情可从 Hex 菜单或键盘工具栏打开。</string>
 </resources>

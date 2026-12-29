@@ -65,6 +65,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 // Labs › Keyboard › Clipboard history; never in a password field.
                 if (ime.feedback.clipboardHistory && !ime.engine.secure)
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
+                // Labs › Keyboard › Language switch key: the Globe button takes the Emoji key's slot, so keep Emoji
+                // one tap away here too (alongside Keyboard tools).
+                if (ime.feedback.languageKey && !ime.engine.secure)
+                    row(s(R.string.keyboard_emoji), s(R.string.keyboard_menu_arrow)) { close(); ime.openEmoji() }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
                 if (prefs.translation && prefs.translatable)

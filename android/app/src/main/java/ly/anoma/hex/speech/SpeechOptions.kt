@@ -39,9 +39,11 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
     }
 }
 
-/** What Whisper is asked to transcribe ([code], Whisper's name for it) and the layout the
- * keyboard follows while it is the dictation language, when there is one. */
-internal enum class DictationLanguage(val code: String, val label: String, val layout: Spoken?) {
+/** What Whisper is asked to transcribe ([whisperCode], Whisper's name for it; [code] is the saved
+ * preference key, which may distinguish scripts like zh vs zh-Hant) and the layout the keyboard
+ * follows while it is the dictation language, when there is one. */
+internal enum class DictationLanguage(val code: String, val label: String, val layout: Spoken?,
+                                      val whisperCode: String = code) {
     English("en", "English", Spoken.English), Spanish("es", "Español", Spoken.Spanish),
     German("de", "Deutsch", Spoken.German), Norwegian("no", "Norsk", Spoken.Norwegian),
     French("fr", "Français", Spoken.French), Italian("it", "Italiano", Spoken.Italian), Dutch("nl", "Nederlands", null),
@@ -53,32 +55,72 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     // typing model yet, so their letters type as tapped.
     Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian), Hungarian("hu", "Magyar", Spoken.Hungarian),
     Swedish("sv", "Svenska", Spoken.Swedish), Turkish("tr", "Türkçe", Spoken.Turkish),
-    // One entry for Mandarin in either script: Whisper has a single "zh". No layout or typing model: the text goes in as
-    // the model writes it, and Polished closes it with "。" (SpokenText's ideographic ending).
-    Chinese("zh", "中文", null),
+    // Whisper has a single "zh" and mixes Simplified and Traditional output; SpokenText converts the script
+    // deterministically to match the person's choice (简体中文 keeps "zh" so saved settings stay compatible).
+    Chinese("zh", "简体中文", null),
+    ChineseTraditional("zh-Hant", "繁體中文", null, whisperCode = "zh"),
+    // Japanese: Whisper uses "ja". No layout or typing model yet; Polished closes with "。" and
+    // Insertion joins kana/kanji without spaces while spacing Latin words and digits.
+    Japanese("ja", "日本語", null),
+    // Korean: Whisper uses "ko". Uses the 두벌식 keys when Labs › Keyboard › Korean layout is on,
+    // else keeps the English keys with none of English's suggestions.
+    Korean("ko", "한국어", Spoken.Korean),
     // Indonesian is typed on the English keys, with no typing model of its own yet, as Polski is. Its name is the one
     // Android gives it in its own language.
     Indonesian("id", "Indonesia", null),
     Greek("el", "Ελληνικά", Spoken.Greek);
 
     companion object {
-        fun matching(code: String?): DictationLanguage? = when (code) {
-            "no", "nb", "nn" -> Norwegian
-            // Android's Locale still names Indonesian by its legacy ISO 639 code, "in".
-            "in" -> Indonesian
-            else -> entries.firstOrNull { it.code == code }
+        fun matching(code: String?): DictationLanguage? {
+            val tag = code?.trim()?.replace('_', '-')?.lowercase(java.util.Locale.ROOT) ?: return null
+            if (tag == "zh" || tag.startsWith("zh-")) {
+                val parts = tag.split('-')
+                return if ("hant" in parts || "tw" in parts || "hk" in parts || "mo" in parts) ChineseTraditional else Chinese
+            }
+            return when (tag) {
+                "no", "nb", "nn" -> Norwegian
+                // Android's Locale still names Indonesian by its legacy ISO 639 code, "in".
+                "in" -> Indonesian
+                else -> entries.firstOrNull { it.code.equals(tag, ignoreCase = true) }
+            }
         }
         /** Automatic: the keyboard's layout when one is chosen there, as iPhone dictation follows the
          * keyboard's language, else the first of the phone's languages Hex dictates, else English. */
         fun automatic(keyboard: Spoken?, system: List<String>): DictationLanguage =
             entries.firstOrNull { keyboard != null && it.layout == keyboard }
                 ?: system.firstNotNullOfOrNull(::matching) ?: English
-        /** Labs › Automatic listens for the language: the languages Automatic chooses among, at most three. Its own
-         * language ([keyboard], [automatic]'s) comes first and is kept unless the speech is clearly another; then the
-         * phone's other languages Hex dictates, in the phone's order; then the last one picked by hand ([picked]). Bokmål
-         * and Nynorsk are one ([matching]); Danish, which Hex doesn't dictate, never counts. */
-        fun candidates(keyboard: DictationLanguage, system: List<String>, picked: DictationLanguage?): List<DictationLanguage> =
-            (listOf(keyboard) + system.mapNotNull(::matching) + listOfNotNull(picked)).distinct().take(3)
+        /** Labs › Automatic listens for the language: the languages Automatic chooses among, at most [limit] (three for
+         * Whisper). When the person chose [preferred] ("My languages"), those lead — with [keyboard] first if it is among
+         * them so typing stays aligned with the keyboard's language — otherwise [keyboard], the phone's other languages
+         * Hex dictates, and the last one picked by hand ([picked]). Bokmål and Nynorsk are one ([matching]); Danish,
+         * which Hex doesn't dictate, never counts. */
+        fun candidates(keyboard: DictationLanguage, system: List<String>, picked: DictationLanguage?,
+                       preferred: List<DictationLanguage> = emptyList(), limit: Int = 3): List<DictationLanguage> {
+            val ordered = if (preferred.isNotEmpty()) {
+                val distinct = preferred.distinct()
+                if (keyboard in distinct) listOf(keyboard) + (distinct - keyboard) else distinct
+            } else listOf(keyboard) + system.mapNotNull(::matching) + listOfNotNull(picked)
+            // Deduplicate by Whisper's language code so e.g. Simplified + Traditional Chinese don't send "zh,zh".
+            return ordered.distinctBy { it.whisperCode }.take(limit)
+        }
+        /** The languages tapping the Globe key (Labs › Keyboard › Language switch key) cycles through: the person's
+         * chosen [preferred] languages when they picked at least two, else the automatic language, the phone's other
+         * languages Hex dictates, recent hand-picked languages and the last picked one. Fewer than two means there is
+         * nothing to toggle between, so tapping the Globe key opens the Language menu instead. */
+        fun globeCycle(automatic: DictationLanguage, system: List<String>, recent: List<DictationLanguage>,
+                       picked: DictationLanguage?, preferred: List<DictationLanguage>): List<DictationLanguage> {
+            val chosen = preferred.distinct()
+            if (chosen.size >= 2) return chosen
+            return (chosen + listOf(automatic) + system.mapNotNull(::matching) + recent + listOfNotNull(picked)).distinct()
+        }
+        /** The next language tapping the Globe key switches to from [current] (null for Automatic, currently resolved
+         * to [resolved]) over [cycle]. Null when [cycle] has fewer than two languages. */
+        fun nextInCycle(current: DictationLanguage?, resolved: DictationLanguage, cycle: List<DictationLanguage>): DictationLanguage? {
+            if (cycle.size < 2) return null
+            val active = current ?: resolved
+            val idx = cycle.indexOf(active)
+            return if (idx < 0) cycle.first() else cycle[(idx + 1) % cycle.size]
+        }
         /** Labs › Keyboard › Recent languages first: how many hand-picked languages lead the Hex menu's Language page. */
         const val RECENT_LIMIT = 3
         /** The Language page's order with the lab on: [recent] (newest first), then every other language in its usual order. */
@@ -106,13 +148,16 @@ internal fun systemLocales(context: Context): List<Locale> {
     return (0 until locales.size()).map { locales[it] }
 }
 
+internal fun localeCode(locale: Locale): String =
+    if (locale.language == "zh") locale.toLanguageTag() else locale.language
+
 internal fun phoneLanguage(chosen: DictationLanguage?, pinned: Spoken?, system: List<Locale>): PhoneLanguage {
-    val spoken = chosen ?: DictationLanguage.automatic(pinned, system.map { it.language })
+    val spoken = chosen ?: DictationLanguage.automatic(pinned, system.map(::localeCode))
     if (chosen != null || pinned != null) return PhoneLanguage(spoken, automatic = false)
-    val unsupported = system.firstOrNull()?.takeIf { DictationLanguage.matching(it.language) == null }
+    val unsupported = system.firstOrNull()?.takeIf { DictationLanguage.matching(localeCode(it)) == null }
         ?.let { it.getDisplayLanguage(it).replaceFirstChar { c -> c.titlecase(it) } }?.takeIf { it.isNotEmpty() }
     if (unsupported != null) return PhoneLanguage(spoken, unsupported)
-    return PhoneLanguage(spoken, others = system.mapNotNull { DictationLanguage.matching(it.language) }.distinct() - spoken)
+    return PhoneLanguage(spoken, others = system.mapNotNull { DictationLanguage.matching(localeCode(it)) }.distinct() - spoken)
 }
 
 /** The layout whose typing model the keyboard reads: the one pinned in Keyboard › Keyboard layout, else the
@@ -201,9 +246,20 @@ internal class SpeechPreferences(private val context: Context) {
         get() = prefs.getString("recentLanguages", null)?.split(',').orEmpty()
             .mapNotNull { DictationLanguage.matching(it) }.distinct().take(DictationLanguage.RECENT_LIMIT)
         set(value) { prefs.edit().putString("recentLanguages", value.joinToString(",") { it.code }).apply() }
+    /** The person's chosen quick-switch & Automatic languages ("My languages"): used by the Globe key to toggle
+     * between languages and by Automatic to focus language detection. Empty means follow the phone's languages and
+     * recent picks. */
+    var switchLanguages: List<DictationLanguage>
+        get() = prefs.getString("switchLanguages", null)?.split(',').orEmpty()
+            .mapNotNull { DictationLanguage.matching(it) }.distinct()
+        set(value) { prefs.edit().putString("switchLanguages", value.distinct().joinToString(",") { it.code }).apply() }
+    /** The cycle tapping the Globe key steps through now. */
+    val globeCycle: List<DictationLanguage>
+        get() = DictationLanguage.globeCycle(automaticLanguage, phoneLanguages(), recentLanguages,
+            DictationLanguage.matching(prefs.getString("picked", null)), switchLanguages)
     // Keyboard › Keyboard layout when chosen there (null while the layout follows dictation).
     private val typing = context.getSharedPreferences("typing", Context.MODE_PRIVATE)
-    private fun phoneLanguages() = systemLocales(context).map { it.language }
+    private fun phoneLanguages() = systemLocales(context).map(::localeCode)
     /** The language Automatic dictates in without listening: the keyboard's layout's, else the phone's. */
     val automaticLanguage: DictationLanguage
         get() = DictationLanguage.automatic(Spoken.matching(typing.getString("layout", null)), phoneLanguages())
@@ -217,11 +273,12 @@ internal class SpeechPreferences(private val context: Context) {
     var listenForLanguage: Boolean
         get() = prefs.getBoolean("listenForLanguage", !fastEnglish)
         set(value) { prefs.edit().putBoolean("listenForLanguage", value).apply() }
-    /** What Automatic chooses among, whether or not it is the language chosen now: [automaticLanguage] alone with the
-     * lab off. */
+    /** What Automatic chooses among for Whisper, whether or not it is the language chosen now: [automaticLanguage] alone
+     * with the lab off. */
     val automaticCandidates: List<DictationLanguage>
         get() = if (!listenForLanguage) listOf(automaticLanguage)
-            else DictationLanguage.candidates(automaticLanguage, phoneLanguages(), DictationLanguage.matching(prefs.getString("picked", null)))
+            else DictationLanguage.candidates(automaticLanguage, phoneLanguages(),
+                DictationLanguage.matching(prefs.getString("picked", null)), switchLanguages)
     /** What a dictation chooses among now ([SpeechOptions.candidates]): empty unless Automatic is chosen with the lab on. */
     val candidates: List<DictationLanguage>
         get() = if (language != null || !listenForLanguage) emptyList() else automaticCandidates

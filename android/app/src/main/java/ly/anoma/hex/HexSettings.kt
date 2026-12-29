@@ -63,7 +63,8 @@ import ly.anoma.hex.words.WordsStore
 private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
     Labs(R.string.settings_labs),
-    Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
+    Language(R.string.settings_dictation_language), SwitchLanguages(R.string.settings_my_languages),
+    Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
@@ -71,7 +72,7 @@ private enum class Page(val title: Int) {
     HoldDelays(R.string.hold_delay), Holds(R.string.hold_space), Sounds(R.string.dictation_sound),
     HardwareShortcuts(R.string.hardware_shortcut);
     val parent get() = when (this) {
-        Diagnostics, KeyColors, HoldDelays, Holds, Sounds, HardwareShortcuts -> Labs
+        Diagnostics, KeyColors, HoldDelays, Holds, Sounds, HardwareShortcuts, SwitchLanguages -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
         Layout, Height -> Keyboard
         Policy, Licences -> Privacy
@@ -162,6 +163,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val automaticChoices = remember(revision, LocalConfiguration.current) { speech.automaticCandidates }
     val listenForLanguage = remember(revision) { speech.listenForLanguage }
     val selectedLanguage = remember(revision) { speech.language }
+    val switchLanguages = remember(revision) { speech.switchLanguages }
+    val switchLanguagesLabel = remember(revision) {
+        switchLanguages.joinToString(context.getString(R.string.language_list_separator)) { it.label }
+    }
     val listening = selectedLanguage == null && automaticChoices.size > 1
     val languageList = automaticChoices.joinToString(stringResource(R.string.language_list_separator)) { it.label }
     val selectedLayout = remember(revision) { typing.pinnedLayout }
@@ -243,6 +248,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val splitUnfolded = remember(revision) { typing.splitUnfolded }
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     val recentLanguagesFirst = remember(revision) { typing.recentLanguagesFirst }
+    val languageKey = remember(revision) { typing.languageKey }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
     // Labs › Keyboard › Answer apps' speech requests is the speech activity's enabled state, not a preference.
@@ -563,6 +569,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 // Labs › Automatic listens for the language: off, Automatic dictates in one language, as before.
                                 Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
                                     listenForLanguage, noteLines = Int.MAX_VALUE) { speech.listenForLanguage = it }
+                                if (listenForLanguage) {
+                                    Rule()
+                                    Entry(stringResource(R.string.settings_my_languages),
+                                        switchLanguagesLabel.ifEmpty { stringResource(R.string.settings_my_languages_detail) },
+                                        action = { open(Page.SwitchLanguages) })
+                                }
                                 Rule()
                                 // Labs › Learn from my fixes: off, the keyboard tracks nothing, applies nothing and
                                 // offers no hints; on, the learned word pairs are listed with a switch each.
@@ -829,6 +841,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     stringResource(R.string.recent_languages_first_detail),
                                     recentLanguagesFirst) { typing.recentLanguagesFirst = it }
                                 Rule()
+                                // Labs › Keyboard › Language switch key: Globe button replacing Emoji on the letters page (Gboard style).
+                                Toggle(stringResource(R.string.language_key),
+                                    stringResource(R.string.language_key_detail),
+                                    languageKey, noteLines = Int.MAX_VALUE) { typing.languageKey = it }
+                                if (languageKey) {
+                                    Rule()
+                                    Entry(stringResource(R.string.settings_my_languages),
+                                        switchLanguagesLabel.ifEmpty { stringResource(R.string.settings_my_languages_detail) },
+                                        action = { open(Page.SwitchLanguages) })
+                                }
+                                Rule()
                                 // Labs › Keyboard › Key click volume: off, the keys click at the phone's own level.
                                 KeyClickRows(typing, revision)
                                 Rule()
@@ -894,6 +917,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Style.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
+                        }
+                    }
+                    Page.SwitchLanguages -> {
+                        Label(stringResource(R.string.settings_my_languages_page_detail), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            DictationLanguage.entries.forEachIndexed { i, lang ->
+                                if (i != 0) Rule()
+                                val picked = lang in switchLanguages
+                                Entry(lang.label, value = if (picked) "✓" else "", action = {
+                                    speech.switchLanguages = if (picked) switchLanguages - lang else switchLanguages + lang
+                                })
+                            }
                         }
                     }
                     Page.Language, Page.Layout -> Card {

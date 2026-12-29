@@ -12,11 +12,12 @@ internal object SpokenText {
      * Translation already happened in Whisper, so a translated dictation is English. */
     fun format(raw: String, options: SpeechOptions): String {
         val language = if (options.translate) "en" else options.spoken.code
+        val scripted = if (options.translate) raw else ChineseScript.convert(raw, options.spoken)
         // A translated dictation is the model's English: none of this phone's Word replacements or learned fixes touch it.
-        val fixed = if (options.translate) raw else DictationFixes.apply(
-            WordReplacements.without(options.fixes, options.replacements), WordReplacements.apply(options.replacements, raw))
+        val fixed = if (options.translate) scripted else DictationFixes.apply(
+            WordReplacements.without(options.fixes, options.replacements), WordReplacements.apply(options.replacements, scripted))
         val spelled = VocabularySpelling.apply(options.vocabulary, fixed)
-        if (options.style == Style.Verbatim || raw.isBlank()) return finished(style(spelled, options.style, language), options, language)
+        if (options.style == Style.Verbatim || scripted.isBlank()) return finished(style(spelled, options.style, language), options, language)
         val spoken = SpokenCleanup.counts(SpokenCleanup.symbols(spelled.trim(), language), language)
         val cleaned = if (options.clean) SpokenCleanup.clean(spoken, language) else spoken
         val styled = style(cleaned, options.style, language, options.endWithPeriod, options.formatLists, options.spokenPunctuation)
@@ -487,4 +488,31 @@ internal object SpokenText {
         }
         return true
     }
+}
+
+/** Converts Whisper's single "zh" output (which mixes Simplified and Traditional) to the chosen script using
+ * Android's built-in ICU transliterator (API 29+, zero extra assets). Strictly gated on Han characters with no
+ * Japanese kana, so non-Chinese dictations pass through unchanged. */
+internal object ChineseScript {
+    private val toSimplified by lazy { runCatching { android.icu.text.Transliterator.getInstance("Traditional-Simplified") }.getOrNull() }
+    private val toTraditional by lazy { runCatching { android.icu.text.Transliterator.getInstance("Simplified-Traditional") }.getOrNull() }
+    /** Optional override for JVM unit tests where Android's ICU framework class is stubbed. */
+    internal var converter: ((String, Boolean) -> String)? = null
+
+    fun convert(text: String, language: DictationLanguage): String {
+        val traditional = when (language) {
+            DictationLanguage.Chinese -> false
+            DictationLanguage.ChineseTraditional -> true
+            else -> return text
+        }
+        if (!hasHan(text) || hasKana(text)) return text
+        converter?.let { return it(text, traditional) }
+        val transliterator = if (traditional) toTraditional else toSimplified
+        return transliterator?.let { t -> synchronized(t) { runCatching { t.transliterate(text) }.getOrNull() } } ?: text
+    }
+
+    private fun hasHan(text: String) = text.any { c ->
+        c.code in 0x4E00..0x9FFF || c.code in 0x3400..0x4DBF || c.code in 0xF900..0xFAFF
+    }
+    private fun hasKana(text: String) = text.any { c -> c.code in 0x3040..0x30FF }
 }

@@ -464,4 +464,9 @@
     <string name="quick_hint">Konuşun, sonra Dikteyi bitir\'e dokunun</string>
     <string name="quick_copied">Kopyalandı. Yazdığınız yere yapıştırın.</string>
     <string name="quick_close">Kapat</string>
+    <string name="settings_my_languages">Dillerim</string>
+    <string name="settings_my_languages_detail">Otomatik (telefonun ve son diller)</string>
+    <string name="settings_my_languages_page_detail">Küre tuşuyla geçiş yaptığınız ve Otomatik modda konuştuğunuz dilleri seçin. Telefonun ve son dilleri kullanmak için boş bırakın.</string>
+    <string name="language_key">Dil değiştirme tuşu</string>
+    <string name="language_key_detail">Emoji tuşunun yerine küre tuşunu koyar: diller arasında geçiş için dokunun, tüm liste için basılı tutun. Emojilere Hex menüsünden veya Klavye araçlarından ulaşın.</string>
 </resources>

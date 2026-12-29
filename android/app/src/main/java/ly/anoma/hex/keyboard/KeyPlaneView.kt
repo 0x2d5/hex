@@ -168,6 +168,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private var shiftIcon: ImageView? = null
     // The Labs letter-symbol setting the keys were drawn with, so a change draws them when next shown.
     private var letterSymbolsDrawn = false
+    private var languageKeyDrawn = false
     /** The space bar held still, which Labs › Keyboard › Hold space decides ([HoldSpace]): the dictation-language menu,
      * the trackpad (with a click to say so), or a dictation that goes on while the key is held. */
     private val holdSpace = Runnable {
@@ -248,15 +249,26 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             talks = { current?.let { it.swiftKey && !it.symbols } == true },
             type = { option -> if (option != null) ime.engine.type(option) else comma.performClick() })
         bottomSlides[comma] = { ime.engine.type(commaText(current)) }
-        // Emoji on the letters; on the symbol pages Gboard's 1234 key, which opens its number pad.
-        emojiKey = caps.icon(R.drawable.ic_emoji, context.getString(R.string.keyboard_emoji), caps.key,
-            { if (current?.symbols == true) ime.engine.pad(Pad.Symbols) else host.openEmoji() })
+        // Emoji on the letters (or the Globe language-switch key with Labs › Keyboard › Language switch key on, Gboard
+        // style); on the symbol pages Gboard's 1234 key, which opens its number pad.
+        emojiKey = caps.icon(R.drawable.ic_emoji, context.getString(R.string.keyboard_emoji), caps.key, {
+            when {
+                current?.symbols == true -> ime.engine.pad(Pad.Symbols)
+                ime.feedback.languageKey -> ime.cycleLanguage()
+                else -> host.openEmoji()
+            }
+        })
         emojiKey.face.addView(TextView(context).apply {
             text = context.getString(R.string.keyboard_pad_label); setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f); useInter(500); setTextColor(ink)
             gravity = Gravity.CENTER; includeFontPadding = false; setLineSpacing(0f, 0.9f); visibility = GONE
         }, FrameLayout.LayoutParams(-1, -1))
         emojiKey.textEntry = false
-        typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() })
+        typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() },
+            longPress = {
+                if (current?.symbols == false && ime.feedback.languageKey && !searching) {
+                    host.openLanguageMenu(); true
+                } else false
+            })
         fun newSpace() = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f) {
             ime.engine.space(spacePoint, if (current?.symbols == false) geometry() else null); spacePoint = null
         }.also { k ->
@@ -471,18 +483,19 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     fun showPage(page: KeyboardPage) {
         val shown = current
         val letterSymbols = ime.feedback.letterSymbols
+        val languageKey = ime.feedback.languageKey
         // Shift only recases the letters and changes nothing on the symbol pages: neither draws the keys again,
         // which would drop a key a second finger is already on (typing the first of a sentence turns shift off).
         // A changed Labs letter-symbol setting draws them again, so the next showing picks it up.
         // Labs › Keyboard › Split keyboard when unfolded, on a screen as wide as a tablet's ([SplitKeys]).
         val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration)
         if (shown != null && page.copy(shifted = shown.shifted, locked = shown.locked) == shown &&
-            letterSymbols == letterSymbolsDrawn && split == splitDrawn) {
+            letterSymbols == letterSymbolsDrawn && languageKey == languageKeyDrawn && split == splitDrawn) {
             current = page; if (!page.symbols) relabel(page); return
         }
         // Another kind of field in the same box (the app changed its type): the keys, not the emoji panel over them.
         if (emojiOpen && !searching) host.closeEmoji()
-        current = page; letterSymbolsDrawn = letterSymbols; splitDrawn = split
+        current = page; letterSymbolsDrawn = letterSymbols; languageKeyDrawn = languageKey; splitDrawn = split
         clearCallout(); endSlide(); cancelSwipe(); grid = null; letters.clear(); caseKeys.clear(); slides.clear(); shiftIcon = null
         rows.removeAllViews(); splitShifts.clear(); splitTotal = null
         page.pad?.let { showPad(page, it); return }
@@ -601,9 +614,18 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             if (index == 2) newDeleteKey().let { key -> deleteKey = key; place(row, columns, columns - side, side, spans, twin = false) { key } }
             SplitKeys.middle(spans)?.let { row.add(SplitKeys.middleView(context), it.start, it.width) }
         }
+        val globe = !symbols && languageKey
+        (emojiKey.face.getChildAt(0) as ImageView).setImageResource(if (globe) R.drawable.ic_globe else R.drawable.ic_emoji)
         (emojiKey.face.getChildAt(0)).visibility = if (symbols) GONE else VISIBLE
         (emojiKey.face.getChildAt(1)).visibility = if (symbols) VISIBLE else GONE
-        emojiKey.contentDescription = context.getString(if (symbols) R.string.keyboard_pad else R.string.keyboard_emoji)
+        emojiKey.contentDescription = context.getString(when {
+            symbols -> R.string.keyboard_pad
+            globe -> R.string.keyboard_switch_language
+            else -> R.string.keyboard_emoji
+        })
+        emojiKey.longClickLabel = if (globe) context.getString(R.string.keyboard_choose_language) else null
+        emojiKey.setOnLongClickListener(if (globe) View.OnLongClickListener { host.openLanguageMenu(); true } else null)
+        emojiKey.isLongClickable = globe
         modeKey.label?.text = context.getString(if (symbols) R.string.keyboard_letters_label else R.string.keyboard_numbers_label)
         // العربية (Labs › Keyboard › Arabic layout) labels the two pages as Apple's Arabic keyboard does.
         if (page.arabic) modeKey.label?.text = context.getString(
@@ -1006,7 +1028,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * dictates as the Hex key held does, finished as it lifts, and types nothing (SwiftKey layout's comma). */
     private fun typesOnLift(k: KeyCap, preview: () -> String?, holds: () -> List<List<String>>, default: () -> Int = { 0 },
                             swipes: Boolean = false, down: (MotionEvent) -> Unit = {}, type: (String?) -> Unit, done: () -> Unit = {},
-                            ordered: () -> Boolean = { false }, flicks: () -> Boolean = { false }, talks: () -> Boolean = { false }) {
+                            ordered: () -> Boolean = { false }, flicks: () -> Boolean = { false }, talks: () -> Boolean = { false },
+                            longPress: (() -> Boolean)? = null) {
         var activePointer = MotionEvent.INVALID_POINTER_ID
         var downX = 0f
         var downY = 0f
@@ -1057,6 +1080,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                             feedback.hold(k.face, options, default(), ordered())
                             // Labs › Keyboard › Click when a hold opens: the press's click, felt as the options appear.
                             if (ime.feedback.holdClick && ime.feedback.haptics) tap(context, true, Tap.Press, ime.feedback.vibrationPercent)
+                        }
+                        postDelayed(pendingAccents!!, ime.feedback.holdKeysMillis)
+                    } else if (e.actionMasked == MotionEvent.ACTION_DOWN && longPress != null) {
+                        pendingAccents = Runnable {
+                            if (!v.isPressed) return@Runnable
+                            if (longPress()) {
+                                v.isPressed = false; roll.up(k); clearCallout()
+                                if (ime.feedback.holdClick && ime.feedback.haptics) tap(context, true, Tap.Press, ime.feedback.vibrationPercent)
+                            }
                         }
                         postDelayed(pendingAccents!!, ime.feedback.holdKeysMillis)
                     }
@@ -1356,11 +1388,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         pendingTalk?.let(::removeCallbacks); pendingTalk = null
         feedback.clear()
     }
+    fun refreshLanguageKey() { current?.let(::showPage) }
     fun refreshSpace() {
         val next = ime.preferences.options(ime.nextEnglish)
         // Translation is always from Spanish, also while Automatic listens for it among other languages.
-        val label = if (next.translate) context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
-            else next.spoken.label
+        val label = when {
+            next.translate -> context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
+            next.candidates.size > 1 -> context.getString(R.string.keyboard_menu_automatic)
+            else -> next.spoken.label
+        }
         for (spaceKey in listOf(spaceKey, spaceTwin)) {
             spaceKey.contentDescription = context.getString(R.string.keyboard_space)
             // What TalkBack's long click does, which follows Labs › Keyboard › Hold space: dictate on and off, or the list.

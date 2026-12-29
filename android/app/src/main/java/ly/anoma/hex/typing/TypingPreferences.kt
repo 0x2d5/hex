@@ -253,6 +253,11 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var recentLanguagesFirst: Boolean
         get() = prefs.getBoolean(RECENT_LANGUAGES_FIRST, false)
         set(value) { prefs.edit().putBoolean(RECENT_LANGUAGES_FIRST, value).apply() }
+    /** Labs › Keyboard › Language switch key: replaces the Emoji key on the letters page with a Globe button that
+     * cycles through your languages on tap and opens the Language list on hold (Gboard style). Off by default. */
+    var languageKey: Boolean
+        get() = prefs.getBoolean(LANGUAGE_KEY, false)
+        set(value) { prefs.edit().putBoolean(LANGUAGE_KEY, value).apply() }
     /** Labs › Keyboard › Key click volume: the key click at [keyClickPercent] instead of the phone's own level (#3005).
      * Off by default. */
     var keyClickVolume: Boolean
@@ -429,6 +434,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HOLD_SPACE = "holdSpace"
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val RECENT_LANGUAGES_FIRST = "recentLanguagesFirst"
+        const val LANGUAGE_KEY = "languageKey"
         const val KEY_CLICK_VOLUME = "keyClickVolume"
         const val KEY_CLICK_PERCENT = "keyClickPercent"
         const val SILENT_KEYS = "silentKeys"

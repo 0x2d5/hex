@@ -112,4 +112,6 @@
     <string name="keyboard_off">关</string>
     <string name="settings_auto_capitalisation">自动大写</string>
     <string name="settings_auto_capitalisation_detail">句首字母自动大写</string>
+    <string name="keyboard_switch_language">切换语言</string>
+    <string name="keyboard_choose_language">选择语言</string>
 </resources>

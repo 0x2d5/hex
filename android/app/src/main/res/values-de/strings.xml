@@ -470,4 +470,9 @@
     <string name="quick_hint">Sprich und tippe dann auf „Diktat beenden“</string>
     <string name="quick_copied">Kopiert. Füge es dort ein, wo du getippt hast.</string>
     <string name="quick_close">Schließen</string>
+    <string name="settings_my_languages">Meine Sprachen</string>
+    <string name="settings_my_languages_detail">Automatisch (Sprachen des Telefons und zuletzt gewählte)</string>
+    <string name="settings_my_languages_page_detail">Wähle die Sprachen, zwischen denen die Globustaste wechselt und die Automatisch erkennt. Leer lassen für die Sprachen des Telefons.</string>
+    <string name="language_key">Sprachwechseltaste</string>
+    <string name="language_key_detail">Ersetzt die Emoji-Taste durch eine Globustaste: tippen zum Wechseln, halten für die gesamte Liste. Emojis bleiben über das Hex-Menü oder die Tastaturwerkzeuge erreichbar.</string>
 </resources>

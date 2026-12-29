@@ -155,6 +155,14 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     }
     /** Labs › Keyboard › Hex key on the left changed: the strip moves its Hex key to that end. */
     fun hexKeySideChanged() = strip.placeHexKey()
+    /** Labs › Keyboard › Language switch key toggled: swap Emoji and Globe keys immediately. */
+    fun languageKeyChanged() = keys.refreshLanguageKey()
+    /** Labs › Keyboard › Language switch key cycled the dictation language: update spacebar, layout and typing. */
+    fun languageChanged() {
+        keys.refreshSpace()
+        ime.engine.configureTyping(keepWord = true)
+        strip.update()
+    }
     fun setLevel(value: Float) = strip.setLevel(value)
     fun flushRollover() = keys.flushRollover()
     fun cancelGestures() { strip.cancelGestures(); keys.cancelGestures() }

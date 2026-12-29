@@ -128,8 +128,11 @@ class HexKeyboard : InputMethodService() {
     /** The options the dictation in flight started with: its language decides mid-sentence case. */
     internal val feedback by lazy { TypingPreferences(this) }
     /** The layout the keys draw: the pinned one, unless it is a Labs layout (العربية, 한국어) whose switch is off
-     * (it stays pinned, so turning the lab back on restores it), else the dictation language's own, else English's. */
-    internal val layoutLanguage get() = feedback.pinnedLayout ?: preferences.spoken.layout ?: Spoken.English
+     * (it stays pinned, so turning the lab back on restores it), else the dictation language's own (when available),
+     * else English's. */
+    internal val layoutLanguage get() = feedback.pinnedLayout
+        ?: preferences.spoken.layout?.takeIf { it in Spoken.available(feedback.arabicLayout, feedback.koreanLayout) }
+        ?: Spoken.English
     /** The keys' typing model, or none when the layout is only English's stand-in for a dictation language
      * without one: English keys and accents, but no English next words or autocorrections for its text. A pinned
      * العربية or 한국어 reads like Русский: no model of its own, and nothing English in its place. */
@@ -167,6 +170,7 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.COMPACT_GERMAN) engine.compactGermanChanged()
         if (key == TypingPreferences.HUNGARIAN_QWERTY) engine.hungarianQwertyChanged()
         if (key == TypingPreferences.SPLIT_UNFOLDED) engine.splitChanged()
+        if (key == TypingPreferences.LANGUAGE_KEY) view?.languageKeyChanged()
         // Labs › Keyboard › Arabic layout: turning it on or off draws العربية's keys, or the layout it falls back to.
         if (key == TypingPreferences.ARABIC_LAYOUT || key == TypingPreferences.KOREAN_LAYOUT) engine.configureTyping()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
@@ -575,6 +579,19 @@ class HexKeyboard : InputMethodService() {
         capture.cancel()
         if (!switchToNextInputMethod(false)) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
+    /** Labs › Keyboard › Language switch key: tapping the Globe button cycles to the next configured language
+     * (updating dictation language, spacebar label, and keyboard layout/model immediately), or opens the Language
+     * picker when fewer than two languages are in the cycle. */
+    internal fun cycleLanguage() {
+        val next = DictationLanguage.nextInCycle(preferences.language, preferences.spoken, preferences.globeCycle)
+        if (next == null) { view?.openLanguageMenu(); return }
+        preferences.language = next
+        nextEnglish = null
+        if (feedback.recentLanguagesFirst) preferences.recentLanguages = DictationLanguage.recorded(preferences.recentLanguages, next)
+        view?.languageChanged()
+    }
+    /** Opens the emoji panel from the Hex menu when the Globe key takes the Emoji key's slot. */
+    internal fun openEmoji() { view?.openEmoji() }
     private fun idleHint(): String = when {
         engine.secure -> getString(R.string.keyboard_hint_password)
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->

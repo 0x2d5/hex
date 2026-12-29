@@ -113,4 +113,6 @@
     <string name="keyboard_off">Kapalı</string>
     <string name="settings_auto_capitalisation">Otomatik büyük harf</string>
     <string name="settings_auto_capitalisation_detail">Cümle başlarını büyük harfle yazar</string>
+    <string name="keyboard_switch_language">Dili değiştir</string>
+    <string name="keyboard_choose_language">Dil seç</string>
 </resources>

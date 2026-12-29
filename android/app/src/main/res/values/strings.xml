@@ -493,4 +493,9 @@
     <string name="quick_hint">Speak, then tap Finish dictation</string>
     <string name="quick_copied">Copied. Paste it where you were typing.</string>
     <string name="quick_close">Close</string>
+    <string name="settings_my_languages">My languages</string>
+    <string name="settings_my_languages_detail">Automatic (your phone’s and recent languages)</string>
+    <string name="settings_my_languages_page_detail">Pick the languages you switch between with the globe button and dictate in with Automatic. Leave empty to follow your phone’s and recent languages.</string>
+    <string name="language_key">Language switch key</string>
+    <string name="language_key_detail">Replaces the emoji key with a globe button: tap to toggle languages, hold for the full list. Reach emoji from the Hex menu or Keyboard tools.</string>
 </resources>

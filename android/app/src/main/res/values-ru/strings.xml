@@ -487,4 +487,9 @@
     <string name="quick_hint">Говорите, затем нажмите «Завершить диктовку»</string>
     <string name="quick_copied">Скопировано. Вставьте туда, где печатали.</string>
     <string name="quick_close">Закрыть</string>
+    <string name="settings_my_languages">Мои языки</string>
+    <string name="settings_my_languages_detail">Автоматически (языки телефона и недавние)</string>
+    <string name="settings_my_languages_page_detail">Выберите языки для быстрого переключения кнопкой глобуса и автоопределения. Оставьте пустым, чтобы использовать языки телефона и недавние.</string>
+    <string name="language_key">Кнопка переключения языка</string>
+    <string name="language_key_detail">Заменяет кнопку эмодзи на глобус: нажатие переключает языки, удержание открывает полный список. Эмодзи доступны в меню Hex или на панели инструментов.</string>
 </resources>
